@@ -1,0 +1,227 @@
+"""Builds the LaTeX tables and the numbers quoted in the text of the paper from the result files.
+
+Run after notebooks 01-07:   python code/make_tables.py
+Output: paper/tables/*.tex and paper/numbers.tex (one \\newcommand per number used in the text).
+Nothing is typed by hand: every number in the paper comes from data/processed/.
+"""
+
+import numpy as np
+import pandas as pd
+
+from helpers import DATA_PROC, ROOT, TICKERS, ROLL_WINDOW, HORIZON
+
+OUT = ROOT / "paper" / "tables"
+OUT.mkdir(parents=True, exist_ok=True)
+
+NAME = {t: v[1] for t, v in TICKERS.items()}
+DEFENCE = [NAME[t] for t, v in TICKERS.items() if v[2] == "defence"]
+MARKET = NAME["^STOXX50E"]
+ORDER = DEFENCE + [MARKET]
+SHORT = {"Rheinmetall": "Rhein.", "Leonardo": "Leon.", "BAE Systems": "BAE", "Thales": "Thales", "Saab": "Saab",
+         "Dassault Aviation": "Dassault", "EURO STOXX 50": "STOXX 50"}
+
+ev = pd.read_csv(DATA_PROC / "evaluation_tables.csv").rename(columns={"Unnamed: 0": "block", "Unnamed: 1": "series"})
+hr = pd.read_csv(DATA_PROC / "high_risk_tables.csv").rename(columns={"Unnamed: 0": "block", "Unnamed: 1": "series"})
+nn = pd.read_csv(DATA_PROC / "nn_tables.csv").rename(columns={"Unnamed: 0": "block", "Unnamed: 1": "series"})
+ip = pd.read_csv(DATA_PROC / "diag_insample_periods.csv").rename(columns={"Unnamed: 0": "series", "Unnamed: 1": "period"})
+ins = pd.read_csv(DATA_PROC / "diag_insample.csv").rename(columns={"Unnamed: 0": "series"})
+ext = pd.read_csv(DATA_PROC / "diag_extrapolation.csv")
+conc = pd.read_csv(DATA_PROC / "diag_concentration.csv", index_col=0)
+crange = pd.read_csv(DATA_PROC / "diag_coef_range.csv", index_col=0)["defence"]
+byyear = pd.read_csv(DATA_PROC / "diag_bias_by_year.csv")
+val = pd.read_csv(DATA_PROC / "nn_validation.csv")
+panel = pd.read_csv(DATA_PROC / "panel.csv", index_col="date", parse_dates=True)
+
+
+def f3(x):
+    return f"{x:.3f}".replace("-", "$-$")
+
+
+def f2(x):
+    return f"{x:.2f}".replace("-", "$-$")
+
+
+def write(name, body):
+    (OUT / name).write_text(body)
+
+
+def tabular(header, rows, spec):
+    lines = [f"\\begin{{tabular}}{{{spec}}}", "\\toprule", header + " \\\\", "\\midrule"]
+    for r in rows:
+        lines.append(r if r == "\\midrule" else r + " \\\\")
+    lines += ["\\bottomrule", "\\end{tabular}"]
+    return "\n".join(lines) + "\n"
+
+
+def get(df, block, col):
+    d = df[df.block == block].set_index("series")[col]
+    return d.reindex(ORDER)
+
+
+# ---------------------------------------------------------------- data table
+test = panel[panel.index >= "2020-01-01"]
+rows = []
+for t, (_, label, grp) in TICKERS.items():
+    p = panel[panel.ticker == t]
+    rows.append(f"{label} & {grp} & {p.index.min():%Y-%m-%d} & {p.index.max():%Y-%m-%d} & {len(p):,} & {(p.index >= '2020-01-01').sum():,}".replace(",", "\\,"))
+write("data.tex", tabular("Series & Group & First day & Last day & Days & Test days", rows, "llcccc"))
+
+# ---------------------------------------------------------------- main table
+m = ev[ev.block == "main"].set_index("series").reindex(ORDER)
+rows = []
+for s, r in m.iterrows():
+    rows.append(f"{s} & {int(r['n'])} & {f3(r['QLIKE HAR'])} & {f3(r['QLIKE GPR'])} & {f3(r['QLIKE ratio'])} & {f3(r['MSE ratio'])} & {f2(r['CW t'])} & {f3(r['CW p'])}")
+    if s == DEFENCE[-1]:
+        rows.append("\\midrule")
+write("main.tex", tabular("Series & $n$ & QLIKE HAR & QLIKE GPR & QLIKE ratio & MSE ratio & CW $t$ & CW $p$", rows, "lrrrrrrr"))
+
+# ---------------------------------------------------------------- robustness
+blocks = [("main", "Main specification"), ("robust: GPR day t-1 only", "GPR of day $t-1$ only"),
+          ("robust: total GPR instead of Threats + Acts", "Total GPR instead of Threats and Acts"),
+          ("robust: r² target", "Target from squared returns"), ("robust: window 2,000 days", "Window of 2,000 days"),
+          ("robust: expanding window", "Expanding window")]
+hdr = "Specification & " + " & ".join(SHORT[s] for s in ORDER)
+r1 = [f"{lab} & " + " & ".join(f3(v) for v in get(ev, b, "QLIKE ratio")) for b, lab in blocks]
+r2 = [f"{lab} & " + " & ".join(f2(v) for v in get(ev, b, "CW t")) for b, lab in blocks]
+write("robust_ratio.tex", tabular(hdr, r1, "l" + "r" * 7))
+write("robust_cw.tex", tabular(hdr, r2, "l" + "r" * 7))
+
+subs = [("main", "Full test period"), ("sub: 2020-2021", "2020--2021"), ("sub: 2022-2026", "2022--2026"),
+        ("sub: excluding Feb-Mar 2022", "Excluding Feb--Mar 2022")]
+write("sub_ratio.tex", tabular("Period & " + " & ".join(SHORT[s] for s in ORDER),
+                               [f"{lab} & " + " & ".join(f3(v) for v in get(ev, b, "QLIKE ratio")) for b, lab in subs], "l" + "r" * 7))
+write("sub_cw.tex", tabular("Period & " + " & ".join(SHORT[s] for s in ORDER),
+                            [f"{lab} & " + " & ".join(f2(v) for v in get(ev, b, "CW t")) for b, lab in subs], "l" + "r" * 7))
+
+# ---------------------------------------------------------------- high-risk days
+rows = []
+for s in ORDER:
+    h90 = hr[(hr.block == "90% high-risk") & (hr.series == s)].iloc[0]
+    o90 = hr[(hr.block == "90% other") & (hr.series == s)].iloc[0]
+    h95 = hr[(hr.block == "95% high-risk") & (hr.series == s)].iloc[0]
+    rows.append(f"{s} & {int(h90['n'])} & {f3(h90['QLIKE ratio'])} & {f2(h90['CW t'])} & {f3(o90['QLIKE ratio'])} & {f2(o90['CW t'])}"
+                f" & {int(h95['n'])} & {f3(h95['QLIKE ratio'])} & {f2(h95['CW t'])}")
+    if s == DEFENCE[-1]:
+        rows.append("\\midrule")
+write("highrisk.tex", tabular("Series & $n$ & Ratio & CW $t$ & Ratio & CW $t$ & $n$ & Ratio & CW $t$", rows, "lrrrrrrrr"))
+
+# ---------------------------------------------------------------- neural network
+rows = []
+for s in ORDER:
+    cells = []
+    for b in ["A: nn_har vs HAR", "B: nn_gpr vs nn_har", "C: nn_gpr vs HAR"]:
+        r = nn[(nn.block == b) & (nn.series == s)].iloc[0]
+        cells += [f3(r["QLIKE ratio"]), f2(r["DM t"])]
+    rows.append(f"{s} & " + " & ".join(cells))
+    if s == DEFENCE[-1]:
+        rows.append("\\midrule")
+write("nn.tex", tabular("Series & \\multicolumn{2}{c}{A} & \\multicolumn{2}{c}{B} & \\multicolumn{2}{c}{C}", rows, "lrrrrrr").replace(
+    "\\midrule\nSeries", "\\midrule\nSeries", 1))
+
+# ---------------------------------------------------------------- in-sample, two periods
+rows = []
+for s in ORDER:
+    a = ip[(ip.series == s) & (ip.period == "2007-2019")].iloc[0]
+    b = ip[(ip.series == s) & (ip.period == "2020-2026")].iloc[0]
+    rows.append(f"{s} & {f3(a['Threats coef'])} & {f2(a['Threats t'])} & {f3(b['Threats coef'])} & {f2(b['Threats t'])}"
+                f" & {f3(a['Acts coef'])} & {f2(a['Acts t'])} & {f3(b['Acts coef'])} & {f2(b['Acts t'])}")
+    if s == DEFENCE[-1]:
+        rows.append("\\midrule")
+write("insample.tex", tabular("Series & \\multicolumn{2}{c}{Threats 2007--2019} & \\multicolumn{2}{c}{Threats 2020--2026}"
+                              " & \\multicolumn{2}{c}{Acts 2007--2019} & \\multicolumn{2}{c}{Acts 2020--2026}", rows, "lrrrrrrrr"))
+
+# ---------------------------------------------------------------- extrapolation by distance
+rows = []
+for grp, lab in [("defence", "Defence stocks"), ("market", "EURO STOXX 50")]:
+    for b in ["z < 0", "0 to 1", "1 to 2", "z > 2"]:
+        r = ext[(ext.group == grp) & (ext.bin == b)].iloc[0]
+        rows.append(f"{lab} & {b.replace('z < 0', '$z<0$').replace('z > 2', '$z>2$')} & {int(r['days'])} & {f3(r['mean_gain'])} & {f3(r['bias_har'])} & {f3(r['bias_gpr'])}")
+    if grp == "defence":
+        rows.append("\\midrule")
+write("extrapolation.tex", tabular("Group & Distance of GPR & Days & Mean QLIKE gain & Bias HAR & Bias HAR+GPR", rows, "llrrrr"))
+
+# ---------------------------------------------------------------- numbers quoted in the text
+N = {}
+
+
+def avg(block, col, df=ev):
+    d = df[df.block == block].set_index("series")[col]
+    return d.reindex(DEFENCE).mean(), d.loc[MARKET]
+
+
+N["mainDefQ"], N["mainMktQ"] = avg("main", "QLIKE ratio")
+N["mainDefM"], N["mainMktM"] = avg("main", "MSE ratio")
+N["mainMinP"] = ev[ev.block == "main"].set_index("series")["CW p"].reindex(DEFENCE).min()
+N["mainMinPseries"] = ev[ev.block == "main"].set_index("series")["CW p"].reindex(DEFENCE).idxmin()
+N["mainNsig"] = int((ev[ev.block == "main"].set_index("series")["CW p"].reindex(ORDER) < 0.05).sum())
+N["hiDefQ90"], N["hiMktQ90"] = avg("90% high-risk", "QLIKE ratio", hr)
+N["loDefQ90"], N["loMktQ90"] = avg("90% other", "QLIKE ratio", hr)
+N["hiDefQ95"], N["hiMktQ95"] = avg("95% high-risk", "QLIKE ratio", hr)
+mh = hr[hr.block == "90% high-risk"].set_index("series")["mean actual RV"]
+mo = hr[hr.block == "90% other"].set_index("series")["mean actual RV"]
+rr = (mh / mo).reindex(ORDER)
+N["rvRatioMax"], N["rvRatioMaxSeries"] = rr.max(), rr.idxmax()
+N["rvRatioMin"] = rr.min()
+for k, b in [("A", "A: nn_har vs HAR"), ("B", "B: nn_gpr vs nn_har"), ("C", "C: nn_gpr vs HAR")]:
+    N[f"nn{k}Def"], N[f"nn{k}Mkt"] = avg(b, "QLIKE ratio", nn)
+    d = nn[nn.block == b].set_index("series")
+    N[f"nn{k}Sig"] = int((d["DM p"].reindex(ORDER) < 0.05).sum())
+    N[f"nn{k}Worse"] = int((d["DM t"].reindex(ORDER) < -1.645).sum())
+for name in ["nn_har", "nn_gpr"]:
+    b = val[val.model == name].sort_values("QLIKE 2017-2019").iloc[0]
+    N["valBest" + name.split("_")[1].capitalize()] = b["QLIKE 2017-2019"]
+N["valMin"], N["valMax"] = val["QLIKE 2017-2019"].min(), val["QLIKE 2017-2019"].max()
+N["thrMin"], N["thrMax"] = crange["threats_min"], crange["threats_max"]
+N["thrNegShare"] = crange["share_threats_negative"]
+N["aboveMax"] = crange["share_above_max"]
+N["concTotalD"], N["concWorstD"], N["concBestD"] = conc.loc["defence", "total_gain"], conc.loc["defence", "worst5"], conc.loc["defence", "best5"]
+N["shareBetterD"], N["shareBetterM"] = conc.loc["defence", "share_better"], conc.loc["market", "share_better"]
+N["r2HarRhein"] = ins.set_index("series").loc["Rheinmetall", "R2 HAR"]
+N["r2GprRhein"] = ins.set_index("series").loc["Rheinmetall", "R2 HAR+GPR"]
+N["r2GainMax"] = (ins.set_index("series")["R2 HAR+GPR"] - ins.set_index("series")["R2 HAR"]).max()
+ipd = ip[ip.period == "2007-2019"].set_index("series")
+ipt = ip[ip.period == "2020-2026"].set_index("series")
+N["thrTpreMin"], N["thrTpreMax"] = ipd["Threats t"].min(), ipd["Threats t"].max()
+N["thrTpostMin"], N["thrTpostMax"] = ipt["Threats t"].min(), ipt["Threats t"].max()
+N["extDefHigh"] = ext[(ext.group == "defence") & (ext.bin == "z > 2")]["mean_gain"].iloc[0]
+N["extDefLow"] = ext[(ext.group == "defence") & (ext.bin == "z < 0")]["mean_gain"].iloc[0]
+N["extDefHighDays"] = int(ext[(ext.group == "defence") & (ext.bin == "z > 2")]["days"].iloc[0])
+
+# share of days flagged high-risk (threshold known at the end of the estimation window, as in notebook 05)
+for q in (0.90, 0.95):
+    fl = []
+    for t in TICKERS:
+        g = panel.loc[panel.ticker == t, "gpr_w"]
+        thr = g.rolling(ROLL_WINDOW).quantile(q).shift(HORIZON)
+        fl.append((g > thr).where(thr.notna()).loc["2020-01-01":].mean())
+    N[f"flag{int(q * 100)}"] = float(np.mean(fl))
+
+N["testStart"] = "1 January 2020"
+N["testEnd"] = f"{test.index.max():%-d %B %Y}"
+N["nTest"] = int(test[test.ticker == "RHM.DE"].shape[0])
+N["nStocksDef"] = len(DEFENCE)
+
+
+def macro(k, v):
+    if isinstance(v, str):
+        s = v
+    elif isinstance(v, (int, np.integer)):
+        s = f"{v:,}".replace(",", "\\,")
+    elif k.startswith(("share", "flag", "aboveMax", "thrNeg")):
+        s = f"{100 * v:.1f}\\%"
+    else:
+        s = f"{v:.3f}" if abs(v) < 10 else f"{v:.1f}"
+    s = s.replace("-", "\\ensuremath{-}") if not isinstance(v, str) else s
+    k = k.replace("95", "NinetyFive").replace("90", "Ninety").replace("r2", "rTwo")
+    return f"\\newcommand{{\\{k}}}{{{s}}}"
+
+
+(ROOT / "paper" / "numbers.tex").write_text("% generated by code/make_tables.py, do not edit\n" + "\n".join(macro(k, v) for k, v in N.items()) + "\n")
+print("tables:", sorted(p.name for p in OUT.glob("*.tex")))
+print("numbers:", len(N))
+
+# figures used by the paper are copied next to it, so that paper/ can be uploaded to Overleaf on its own
+import shutil
+for fig in sorted((ROOT / "figures").glob("fig0*.png")):
+    shutil.copy(fig, ROOT / "paper" / "figures" / fig.name)
+print("figures copied:", sorted(p.name for p in (ROOT / "paper" / "figures").glob("*.png")))

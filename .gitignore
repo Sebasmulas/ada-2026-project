@@ -4,3 +4,11 @@ __pycache__/
 venv/
 .DS_Store
 .vscode/
+
+# LaTeX build files
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.synctex.gz
+paper/main.pdf

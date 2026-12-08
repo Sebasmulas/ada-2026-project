@@ -106,3 +106,113 @@ def har_components(v: pd.Series) -> pd.DataFrame:
     # shift(-HORIZON) moves the mean of t+1..t+HORIZON back to row t
     out["rv_fwd"] = v.rolling(HORIZON).mean().shift(-HORIZON)
     return out
+
+
+# ---------------------------------------------------------------- forecasting
+def rolling_forecast(df: pd.DataFrame, target: str, cols: list, window, start: str, h: int = HORIZON) -> pd.DataFrame:
+    """One-step-ahead (one forecast origin per trading day) OLS forecasts of ln RV over the next h days.
+
+    df      : the rows of ONE ticker, in trading-day order (the panel of notebook 02)
+    target  : column to forecast (ln of mean variance over t+1 ... t+h)
+    cols    : regressors, all known at the close of day t
+    window  : number of rows in the estimation window, or None for an expanding window
+    start   : first forecast origin (date)
+
+    The target of row s uses days s+1 ... s+h, so at origin t it is only known for s <= t-h.
+    The last training row is therefore t-h (design: 'last training row is t-5').
+    Returns the forecast of ln RV (fc_log) and the residual variance of the window (sigma2).
+    """
+    n = len(df)
+    y = df[target].to_numpy()
+    X = np.column_stack([np.ones(n), df[cols].to_numpy()])
+    k = X.shape[1]
+    rows = []
+    for i in np.where(df.index >= pd.Timestamp(start))[0]:
+        end = i - h + 1                                   # exclusive: last training row is i - h
+        beg = end - window if window else 0
+        if beg < 0 or end - beg < 250:
+            continue
+        Xt, yt = X[beg:end], y[beg:end]
+        b = np.linalg.lstsq(Xt, yt, rcond=None)[0]
+        res = yt - Xt @ b
+        rows.append((df.index[i], X[i] @ b, res @ res / (len(yt) - k), df.index[end - 1]))
+    return pd.DataFrame(rows, columns=["date", "fc_log", "sigma2", "last_train"]).set_index("date")
+
+
+# ---------------------------------------------------------------- evaluation
+def qlike(actual, fc):
+    """QLIKE loss for variance forecasts (Patton 2011): a/f - ln(a/f) - 1. Zero if the forecast is exact."""
+    x = np.asarray(actual) / np.asarray(fc)
+    return x - np.log(x) - 1
+
+
+def hac_t(x, lags: int = HORIZON - 1):
+    """t-statistic of the mean of x, Newey-West variance with `lags` lags.
+
+    Forecasts of the mean variance over 5 days overlap, so the loss series is autocorrelated up to lag 4.
+    """
+    import statsmodels.api as sm
+    x = np.asarray(x, dtype=float)
+    r = sm.OLS(x, np.ones(len(x))).fit(cov_type="HAC", cov_kwds={"maxlags": lags})
+    return float(r.params[0] / r.bse[0])
+
+
+def one_sided_p(t):
+    """P-value of H0: mean <= 0 against H1: mean > 0, normal approximation."""
+    from scipy.stats import norm
+    return float(norm.sf(t))
+
+
+def clark_west(actual_log, fc_base, fc_alt, lags: int = HORIZON - 1):
+    """Clark-West (2007) t-statistic for a model (alt) that nests the benchmark (base).
+
+    Works on the scale of the regression (ln RV). f_t = e_base^2 - e_alt^2 + (fc_base - fc_alt)^2.
+    A large positive statistic means the larger model forecasts better.
+    """
+    y, b, a = (np.asarray(v, dtype=float) for v in (actual_log, fc_base, fc_alt))
+    f = (y - b) ** 2 - (y - a) ** 2 + (b - a) ** 2
+    return hac_t(f, lags)
+
+
+# ---------------------------------------------------------------- neural network
+REFIT_EVERY = 63            # the network is re-estimated every 63 trading days (about a quarter), not every day
+
+
+def nn_rolling_forecast(df, target, cols, window, start, params, refit_every=REFIT_EVERY,
+                        seeds=(0,), stop=None, h=HORIZON):
+    """Rolling-window neural-network forecast of ln RV (same timing as `rolling_forecast`).
+
+    A small MLP (sklearn) on standardised inputs; the forecast is the mean over `seeds` initialisations.
+    The window ends at row t-h at the moment of each refit, so no future data is used. Between refits the
+    same network is applied to new inputs. params = {"hidden": tuple, "alpha": L2 penalty}.
+    """
+    import warnings
+    from sklearn.exceptions import ConvergenceWarning
+    from sklearn.neural_network import MLPRegressor
+
+    y = df[target].to_numpy()
+    X = df[cols].to_numpy()
+    mask = df.index >= pd.Timestamp(start)
+    if stop is not None:
+        mask &= df.index <= pd.Timestamp(stop)
+    rows, fitted = [], None
+    for k, i in enumerate(np.where(mask)[0]):
+        end = i - h + 1
+        beg = end - window
+        if beg < 0:
+            continue
+        if fitted is None or k % refit_every == 0:
+            Xt, yt = X[beg:end], y[beg:end]
+            mu, sd, ym = Xt.mean(0), Xt.std(0) + 1e-9, yt.mean()
+            Z = (Xt - mu) / sd
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", ConvergenceWarning)
+                nets = [MLPRegressor(hidden_layer_sizes=params["hidden"], alpha=params["alpha"],
+                                     max_iter=300, random_state=s).fit(Z, yt - ym) for s in seeds]
+            pred = np.mean([m.predict(Z) for m in nets], axis=0) + ym
+            fitted = (nets, mu, sd, ym, float(np.mean((yt - pred) ** 2)))
+        nets, mu, sd, ym, s2 = fitted
+        z = ((X[i] - mu) / sd)[None]
+        fc_log = float(np.mean([m.predict(z)[0] for m in nets]) + ym)
+        rows.append((df.index[i], fc_log, s2, df.index[end - 1]))
+    return pd.DataFrame(rows, columns=["date", "fc_log", "sigma2", "last_train"]).set_index("date")

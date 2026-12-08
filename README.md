@@ -18,19 +18,27 @@ All notebooks are in `code/`. Run each one top to bottom (Restart Kernel → Run
 
 | Notebook | What it does | Output |
 |---|---|---|
-| `01_get_data.ipynb` | downloads prices and the VSTOXX (Yahoo Finance) and the daily GPR | `data/raw/` |
+| `01_get_data.ipynb` | downloads prices (Yahoo Finance), tries the VSTOXX (not found) and downloads the daily GPR | `data/raw/` |
 | `02_clean.ipynb` | cleans prices, builds returns, HAR inputs, lagged GPR variables | `data/processed/panel.csv`, `figures/fig01_data_overview.png` |
+| `03_forecast.ipynb` | rolling-window HAR and HAR + GPR forecasts, main and robustness specifications | `data/processed/forecasts.csv` |
+| `04_evaluate.ipynb` | QLIKE and MSE ratios, Clark-West tests, robustness and sub-period tables | `data/processed/evaluation_tables.csv`, `figures/fig02_qlike_ratio.png` |
+| `05_high_risk.ipynb` | does GPR help on high-risk days (90th and 95th percentile)? | `data/processed/high_risk_tables.csv` |
+| `06_neural_network.ipynb` | neural network with and without GPR; hyperparameters chosen on 2017–2019 only | `data/processed/nn_forecasts.csv`, `nn_tables.csv`, `nn_validation.csv` |
+| `07_diagnostics.ipynb` | why GPR does not help: in-sample fit, coefficient stability, extrapolation, concentration of the loss (descriptive) | `figures/fig03_rolling_coefficients.png`, `figures/fig04_gain_by_distance.png`, `data/processed/diag_*.csv` |
+| `08_exploratory_normalised.ipynb` | **exploratory**, added after the results: GPR normalised by its trailing 250-day level | `data/processed/exploratory_normalised*.csv` |
+
+**Paper.** `paper/main.tex` (English, LaTeX). Tables and every number quoted in the text are generated from the result files by `python code/make_tables.py`, which also copies the figures into `paper/figures/`. `paper/` is self-contained, so it can be uploaded to Overleaf as it is.
 
 `code/helpers.py` holds the paths, the ticker list, the sample dates and the functions shared by the notebooks.
 
-Running time: under a minute per notebook on a laptop.
+Running time: under a minute per notebook on a laptop, except notebook 06 (about 5 minutes on 8 cores).
 
 ## Data
 
 | Data | Source | Period |
 |---|---|---|
 | Daily prices of Rheinmetall, Leonardo, BAE Systems, Thales, Saab, Dassault Aviation, EURO STOXX 50 | Yahoo Finance via `yfinance`, adjusted for splits and dividends | 2005 – Oct 2026 |
-| Daily VSTOXX, the implied volatility of the EURO STOXX 50 (control variable) | Yahoo Finance via `yfinance` | as available |
+| Daily VSTOXX, the implied volatility of the EURO STOXX 50 (planned control) | Not found on Yahoo Finance under `^V2TX` or `V2TX.DE`: the check that needs it is dropped | - |
 | Daily Geopolitical Risk index: total, Acts, Threats | Caldara, D. and Iacoviello, M. (2022), "Measuring Geopolitical Risk", *American Economic Review* 112(4); data at matteoiacoviello.com/gpr.htm | 1985 – Oct 2026 |
 
 The raw files used for the results are committed in `data/raw/`. Notebook 01 downloads a file only if it is missing, so the results do not change when the sources are updated.

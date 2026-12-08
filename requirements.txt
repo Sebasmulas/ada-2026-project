@@ -6,3 +6,4 @@ xlrd>=2.0
 statsmodels>=0.14
 scikit-learn>=1.3
 jupyter
+scipy>=1.10
