@@ -95,15 +95,17 @@ write("sub_cw.tex", tabular("Period & " + " & ".join(SHORT[s] for s in ORDER),
 
 # ---------------------------------------------------------------- high-risk days
 rows = []
-for s in ORDER:
-    h90 = hr[(hr.block == "90% high-risk") & (hr.series == s)].iloc[0]
-    o90 = hr[(hr.block == "90% other") & (hr.series == s)].iloc[0]
-    h95 = hr[(hr.block == "95% high-risk") & (hr.series == s)].iloc[0]
-    rows.append(f"{s} & {int(h90['n'])} & {f3(h90['QLIKE ratio'])} & {f2(h90['CW t'])} & {f3(o90['QLIKE ratio'])} & {f2(o90['CW t'])}"
-                f" & {int(h95['n'])} & {f3(h95['QLIKE ratio'])} & {f2(h95['CW t'])}")
-    if s == DEFENCE[-1]:
+for s_ in ORDER:
+    h90 = hr[(hr.block == "90% high-risk") & (hr.series == s_)].iloc[0]
+    o90 = hr[(hr.block == "90% other") & (hr.series == s_)].iloc[0]
+    h95 = hr[(hr.block == "95% high-risk") & (hr.series == s_)].iloc[0]
+    rows.append(f"{s_} & " + " & ".join(f"{int(r['n'])} & {f3(r['QLIKE ratio'])} & {f2(r['CW t'])}" for r in (h90, o90, h95)))
+    if s_ == DEFENCE[-1]:
         rows.append("\\midrule")
-write("highrisk.tex", tabular("Series & $n$ & Ratio & CW $t$ & Ratio & CW $t$ & $n$ & Ratio & CW $t$", rows, "lrrrrrrrr"))
+hdr = ("Series & \\multicolumn{3}{c}{90th pct.: high-risk days} & \\multicolumn{3}{c}{90th pct.: all other days} & \\multicolumn{3}{c}{95th pct.: high-risk days} \\\\\n"
+       "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\n"
+       " & $n$ & Ratio & CW $t$ & $n$ & Ratio & CW $t$ & $n$ & Ratio & CW $t$")
+write("highrisk.tex", tabular(hdr, rows, "lrrrrrrrrr"))
 
 # ---------------------------------------------------------------- neural network
 rows = []
@@ -157,6 +159,40 @@ ov = xo.loc[["E1 panel (h = 5)", "E2 individual models (h = 22)", "E2 panel (h =
 rows.append("\\midrule")
 rows.append("Defence average / panel test & " + " & ".join(f"{f3(ov['defence avg QLIKE ratio'].iloc[i])} & {f2(ov['panel CW t'].iloc[i])}" for i in range(3)))
 write("extensions.tex", tabular("Series & \\multicolumn{2}{c}{E1: panel, 5 days} & \\multicolumn{2}{c}{E2: individual, 22 days} & \\multicolumn{2}{c}{E2: panel, 22 days}", rows, "lrrrrrr"))
+
+# ---------------------------------------------------------------- multiple testing and the list of CW statistics above 1.645
+from statsmodels.stats.multitest import multipletests
+
+LABEL = {"main": "main specification", "robust: GPR day t-1 only": "GPR of day $t-1$", "robust: total GPR instead of Threats + Acts": "total GPR",
+         "robust: r² target": "$r^2$ target", "robust: window 2,000 days": "2,000-day window", "robust: expanding window": "expanding window",
+         "sub: 2020-2021": "2020--2021", "sub: 2022-2026": "2022--2026", "sub: excluding Feb-Mar 2022": "excluding Feb--Mar 2022",
+         "90% high-risk": "high-risk days, 90th percentile", "90% other": "other days (90th percentile split)", "95% high-risk": "high-risk days, 95th percentile"}
+famA = pd.concat([ev[["block", "series", "CW t", "CW p"]], hr[["block", "series", "CW t", "CW p"]]]).reset_index(drop=True)
+parts = [x[x.block.isin(["E1 panel h5", "E2 individual h22", "E2 panel h22"])][["CW p"]]]
+parts.append(pd.DataFrame({"CW p": xo["panel CW p"].dropna()}))       # the three panel tests
+parts.append(nrm[["CW p"]])
+famB = pd.concat(parts).reset_index(drop=True)
+
+
+def adjust(p):
+    p = np.asarray(p, dtype=float)
+    return multipletests(p, method="holm")[1], multipletests(p, method="fdr_bh")[1]
+
+
+mt_rows, MT = [], {}
+for lab, p in [("Design, robustness checks, sub-periods, high-risk days", famA["CW p"]),
+               ("Extensions and normalised GPR", famB["CW p"]),
+               ("All tests together", pd.concat([famA["CW p"], famB["CW p"]]))]:
+    h, bh = adjust(p)
+    row = (len(p), int((p < 0.05).sum()), int((h < 0.05).sum()), int((bh < 0.05).sum()), p.min(), h.min(), bh.min())
+    mt_rows.append(f"{lab} & {row[0]} & {row[1]} & {row[2]} & {row[3]} & {row[4]:.3f} & {row[5]:.2f} & {row[6]:.2f}")
+    MT[lab] = row
+write("multiple.tex", tabular("Family & Tests & Raw $p<0.05$ & Holm & BH & Smallest raw $p$ & Smallest Holm $p$ & Smallest BH $p$", mt_rows, "lrrrrrrr"))
+
+above = famA[famA["CW t"] > 1.645].sort_values("CW t", ascending=False)
+ABOVE_TXT = "; ".join(f"{r.series} ({LABEL[r.block]}, $t={r['CW t']:.2f}$)" for _, r in above.iterrows())
+below_one = pd.concat([ev, hr])
+BELOW_ONE = below_one[below_one["QLIKE ratio"] < 1]
 
 # ---------------------------------------------------------------- numbers quoted in the text
 N = {}
@@ -231,6 +267,21 @@ N["nrmDevDef"], N["nrmDevMkt"] = nr("gpr_dev", DEFENCE), nr("gpr_dev", [MARKET])
 N["nrmZDef"], N["nrmZMkt"] = nr("gpr_z", DEFENCE), nr("gpr_z", [MARKET])
 N["nrmMaxSig"] = int((nrm["CW p"] < 0.05).sum())
 
+N["famAn"], N["famBn"] = len(famA), len(famB)
+N["mtAll"], N["mtRaw"], N["mtHolm"], N["mtBH"], N["mtMinP"], N["mtMinHolm"], N["mtMinBH"] = MT["All tests together"]
+N["aboveN"] = len(above)
+N["aboveList"] = ABOVE_TXT
+N["belowOneN"] = len(BELOW_ONE)
+bo = BELOW_ONE.iloc[0]
+N["belowOneText"] = f"{bo.series} in {LABEL[bo.block]} (ratio {bo['QLIKE ratio']:.3f})" if len(BELOW_ONE) else "none"
+dmB = nn[nn.block == "B: nn_gpr vs nn_har"]["DM t"]
+N["nnBOneSided"] = int((dmB < -1.645).sum())
+N["nnBTwoSided"] = int((dmB < -1.96).sum())
+N["nnBMaxT"] = dmB.max()
+N["nnBRhein"] = nn[(nn.block == "B: nn_gpr vs nn_har") & (nn.series == "Rheinmetall")]["DM t"].iloc[0]
+N["mtExp"] = f"{0.05 * N['mtAll']:.0f}"
+N["nnBOneWord"] = "all seven" if N["nnBOneSided"] == 7 else f"{N['nnBOneSided']} of the seven"
+N["mainNoneWord"] = "None of the seven" if N["mainNsig"] == 0 else f"{N['mainNsig']} of the seven"
 N["testStart"] = "1 January 2020"
 N["testEnd"] = f"{test.index.max():%-d %B %Y}"
 N["nTest"] = int(test[test.ticker == "RHM.DE"].shape[0])
