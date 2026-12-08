@@ -216,3 +216,83 @@ def nn_rolling_forecast(df, target, cols, window, start, params, refit_every=REF
         fc_log = float(np.mean([m.predict(z)[0] for m in nets]) + ym)
         rows.append((df.index[i], fc_log, s2, df.index[end - 1]))
     return pd.DataFrame(rows, columns=["date", "fc_log", "sigma2", "last_train"]).set_index("date")
+
+
+# ---------------------------------------------------------------- extensions (README, Part 2)
+def clean_prices(p: pd.DataFrame) -> pd.DataFrame:
+    """Same two rules as notebook 02: drop rows without a close, drop non-trading days (zero volume, repeated close)."""
+    p = p.dropna(subset=["Close"])
+    stale = (p["Volume"].fillna(0) == 0) & (p["Close"] == p["Close"].shift(1))
+    return p[~stale]
+
+
+def drop_bad_ticks(p: pd.DataFrame) -> pd.DataFrame:
+    """Drop bars whose High or Low lies more than WICK_MAX beyond both Open and Close (notebook 02)."""
+    hi, lo = p[["Open", "Close"]].max(axis=1), p[["Open", "Close"]].min(axis=1)
+    wick = np.maximum(np.log(p["High"] / hi), np.log(lo / p["Low"]))
+    return p[~(wick > np.log(1 + WICK_MAX))]
+
+
+def build_extension_frame(ticker: str, horizons=(5, 22)) -> pd.DataFrame:
+    """Daily range-based variance rebuilt from the raw prices (same steps as notebook 02), HAR inputs and the
+    targets for several horizons. The GPR variables are added by the caller. Rows are trading days of the ticker."""
+    p = clean_prices(load_prices(ticker))
+    p = p[(p[["Open", "High", "Low"]] > 0).all(axis=1) & (p["High"] >= p["Low"])]
+    p = drop_bad_ticks(p)
+    v = daily_variance(p)
+    floor = v[v > 0].min()
+    out = pd.DataFrame(index=v.index)
+    out["rv_d"] = v
+    out["rv_w"] = v.rolling(5).mean()
+    out["rv_m"] = v.rolling(22).mean()
+    for c in ("rv_d", "rv_w", "rv_m"):
+        out["log_" + c] = np.log(out[c].clip(lower=floor))
+    for h in horizons:
+        fwd = v.rolling(h).mean().shift(-h)
+        out[f"rv_fwd{h}"] = fwd
+        out[f"log_rv_fwd{h}"] = np.log(fwd.clip(lower=floor))
+    return out
+
+
+def panel_rolling_forecast(dfs: dict, target: str, cols: list, window: int, start: str, h: int) -> pd.DataFrame:
+    """Pooled forecast of several stocks: common slopes, stock-specific intercepts (within estimator).
+
+    dfs: {ticker: DataFrame of that stock} (own trading days). At every date d from `start`, each stock contributes
+    the `window` rows that end h rows before its last row on or before d (so only completed targets are used).
+    Forecasts are made for the stocks that trade on d. The residual variance used for the level correction is the
+    one of the stock itself, computed from the pooled fit on its window.
+    """
+    names = list(dfs)
+    X = {s: dfs[s][cols].to_numpy() for s in names}
+    y = {s: dfs[s][target].to_numpy() for s in names}
+    idx = {s: dfs[s].index for s in names}
+    k = len(cols)
+    union = sorted(set().union(*[set(idx[s][idx[s] >= pd.Timestamp(start)]) for s in names]))
+    rows = []
+    for d in union:
+        parts, info = {}, {}
+        ok = True
+        for s in names:
+            pos = idx[s].searchsorted(d, side="right") - 1
+            end = pos - h + 1
+            beg = end - window
+            if beg < 0:
+                ok = False
+                break
+            Xt, yt = X[s][beg:end], y[s][beg:end]
+            parts[s] = (Xt - Xt.mean(0), yt - yt.mean(), Xt.mean(0), yt.mean())
+            info[s] = (pos, idx[s][pos] == d)
+        if not ok:
+            continue
+        Z = np.vstack([parts[s][0] for s in names])
+        yy = np.concatenate([parts[s][1] for s in names])
+        b = np.linalg.lstsq(Z, yy, rcond=None)[0]
+        for s in names:
+            pos, trades = info[s]
+            if not trades:
+                continue
+            zs, ys, mx, my = parts[s]
+            res = ys - zs @ b
+            s2 = float(res @ res / (len(ys) - k - 1))
+            rows.append((d, s, my + (X[s][pos] - mx) @ b, s2))
+    return pd.DataFrame(rows, columns=["date", "ticker", "fc_log", "sigma2"]).set_index("date")

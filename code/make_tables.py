@@ -140,6 +140,24 @@ for grp, lab in [("defence", "Defence stocks"), ("market", "EURO STOXX 50")]:
         rows.append("\\midrule")
 write("extrapolation.tex", tabular("Group & Distance of GPR & Days & Mean QLIKE gain & Bias HAR & Bias HAR+GPR", rows, "llrrrr"))
 
+# ---------------------------------------------------------------- extensions (exploratory)
+x = pd.read_csv(DATA_PROC / "ext_e1_e2_tables.csv").rename(columns={"Unnamed: 0": "block", "Unnamed: 1": "series"})
+xo = pd.read_csv(DATA_PROC / "ext_e1_e2_overview.csv", index_col=0)
+nrm = pd.read_csv(DATA_PROC / "exploratory_normalised.csv").rename(columns={"Unnamed: 0": "block", "Unnamed: 1": "series"})
+rows = []
+for s_ in ORDER:
+    cells = []
+    for b in ["E1 panel h5", "E2 individual h22", "E2 panel h22"]:
+        d = x[(x.block == b) & (x.series == s_)]
+        cells += [f3(d["QLIKE ratio"].iloc[0]), f2(d["CW t"].iloc[0])] if len(d) else ["--", "--"]
+    rows.append(f"{s_} & " + " & ".join(cells))
+    if s_ == DEFENCE[-1]:
+        rows.append("\\midrule")
+ov = xo.loc[["E1 panel (h = 5)", "E2 individual models (h = 22)", "E2 panel (h = 22)"]]
+rows.append("\\midrule")
+rows.append("Defence average / panel test & " + " & ".join(f"{f3(ov['defence avg QLIKE ratio'].iloc[i])} & {f2(ov['panel CW t'].iloc[i])}" for i in range(3)))
+write("extensions.tex", tabular("Series & \\multicolumn{2}{c}{E1: panel, 5 days} & \\multicolumn{2}{c}{E2: individual, 22 days} & \\multicolumn{2}{c}{E2: panel, 22 days}", rows, "lrrrrrr"))
+
 # ---------------------------------------------------------------- numbers quoted in the text
 N = {}
 
@@ -195,6 +213,23 @@ for q in (0.90, 0.95):
         thr = g.rolling(ROLL_WINDOW).quantile(q).shift(HORIZON)
         fl.append((g > thr).where(thr.notna()).loc["2020-01-01":].mean())
     N[f"flag{int(q * 100)}"] = float(np.mean(fl))
+
+# extensions (exploratory)
+N["extEOneDef"] = xo.loc["E1 panel (h = 5)", "defence avg QLIKE ratio"]
+N["extEOnePt"], N["extEOnePp"] = xo.loc["E1 panel (h = 5)", "panel CW t"], xo.loc["E1 panel (h = 5)", "panel CW p"]
+N["extETwoIDef"] = xo.loc["E2 individual models (h = 22)", "defence avg QLIKE ratio"]
+N["extETwoIPt"], N["extETwoIPp"] = xo.loc["E2 individual models (h = 22)", "panel CW t"], xo.loc["E2 individual models (h = 22)", "panel CW p"]
+N["extETwoPDef"] = xo.loc["E2 panel (h = 22)", "defence avg QLIKE ratio"]
+N["extETwoPt"], N["extETwoPp"] = xo.loc["E2 panel (h = 22)", "panel CW t"], xo.loc["E2 panel (h = 22)", "panel CW p"]
+th = x[(x.block == "E1 panel h5") & (x.series == "Thales")].iloc[0]
+N["extThalesP"], N["extThalesRatio"] = th["CW p"], th["QLIKE ratio"]
+mk = x[(x.block == "E2 individual h22") & (x.series == MARKET)].iloc[0]
+N["extMktRatio"], N["extMktT"], N["extMktP"] = mk["QLIKE ratio"], mk["CW t"], mk["CW p"]
+def nr(block, series):
+    return nrm[(nrm.block == block) & (nrm.series.isin(series))]["QLIKE ratio"].mean()
+N["nrmDevDef"], N["nrmDevMkt"] = nr("gpr_dev", DEFENCE), nr("gpr_dev", [MARKET])
+N["nrmZDef"], N["nrmZMkt"] = nr("gpr_z", DEFENCE), nr("gpr_z", [MARKET])
+N["nrmMaxSig"] = int((nrm["CW p"] < 0.05).sum())
 
 N["testStart"] = "1 January 2020"
 N["testEnd"] = f"{test.index.max():%-d %B %Y}"

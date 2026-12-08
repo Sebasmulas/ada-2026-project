@@ -26,6 +26,7 @@ All notebooks are in `code/`. Run each one top to bottom (Restart Kernel → Run
 | `06_neural_network.ipynb` | neural network with and without GPR; hyperparameters chosen on 2017–2019 only | `data/processed/nn_forecasts.csv`, `nn_tables.csv`, `nn_validation.csv` |
 | `07_diagnostics.ipynb` | why GPR does not help: in-sample fit, coefficient stability, extrapolation, concentration of the loss (descriptive) | `figures/fig03_rolling_coefficients.png`, `figures/fig04_gain_by_distance.png`, `data/processed/diag_*.csv` |
 | `08_exploratory_normalised.ipynb` | **exploratory**, added after the results: GPR normalised by its trailing 250-day level | `data/processed/exploratory_normalised*.csv` |
+| `09_extensions.ipynb` | **exploratory**, specified in Part 2 before computing: E1 panel of the six defence stocks, E2 horizon of 22 days | `data/processed/ext_e1_e2_*.csv` |
 
 **Paper.** `paper/main.tex` (English, LaTeX). Tables and every number quoted in the text are generated from the result files by `python code/make_tables.py`, which also copies the figures into `paper/figures/`. `paper/` is self-contained, so it can be uploaded to Overleaf as it is.
 

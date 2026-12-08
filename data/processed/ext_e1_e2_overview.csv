@@ -1,0 +1,5 @@
+,defence avg QLIKE ratio,stocks with CW p < 0.05,panel CW t,panel CW p
+"Main design (h = 5, individual models)",1.053,0,,
+E1 panel (h = 5),1.0368,1,1.156,0.12385
+E2 individual models (h = 22),1.0715,0,0.22277,0.41186
+E2 panel (h = 22),1.0493,0,0.53071,0.29781
