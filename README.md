@@ -60,3 +60,15 @@ These choices were written down on 12 November 2026, **before any out-of-sample 
 | High-risk days | GPR above the 90th percentile of the estimation window (no future data) | 95th percentile |
 | Defence vs market | same models on the EURO STOXX 50 | — |
 | Neural network | hyperparameters chosen on 2017–2019 only | — |
+
+## Part 2: extensions, fixed on 8 December 2026 before any extension was computed
+
+The main result (design of 12 November 2026) is: adding the lagged GPR does not improve the forecasts. The extensions below were written down **after seeing that result but before computing any of them**. They are exploratory, they are reported next to the main result and not instead of it, and every one of them is reported whatever its sign. **Rule:** no extension is added, changed or replaced after the first extension forecast has been computed. If an item cannot be carried out it is dropped and listed as dropped, not replaced by another one.
+
+| Extension | Specification | Evaluation |
+|---|---|---|
+| E1. Panel of the six defence stocks | HAR and HAR + GPR (threats and acts, same variables as the main design) pooled over the six stocks, common slopes, stock-specific intercepts; same rolling window of 1,000 trading days per stock (last training row t−5); forecasts for each stock from 1 January 2020 | QLIKE and MSE ratio per stock and averaged; Clark-West test on the average over the six stocks of the per-day Clark-West term, dates available for all six, Newey-West variance with 4 lags |
+| E2. Longer horizon | Same models, target = ln of the mean daily variance over the next **22** trading days; same GPR variables; last training row t−22; same window | Same losses; Clark-West with Newey-West variance with 21 lags; reported per stock and for the E1 panel |
+| E3. One additional geopolitical measure | Daily count of conflict events (ACLED) for Ukraine, Russia and the countries around them, added to the HAR instead of GPR, in the same form (ln(1 + mean of calendar days t−7 … t−1)) | As in the main design. **Only if** it can be downloaded with a free account and aligned by date; otherwise E3 is dropped and the paper says so |
+
+Tests are run for seven series (and for the panel); with the main design, the robustness checks and the extensions together, no p-value is corrected individually, so the conclusion rests on the consistency of the signs. The normalised-GPR analysis of notebook 08 was added after the main results and is exploratory in the same sense.
