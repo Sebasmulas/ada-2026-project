@@ -28,7 +28,7 @@ All notebooks are in `code/`. Run each one top to bottom (Restart Kernel → Run
 | `08_exploratory_normalised.ipynb` | **exploratory**, added after the results: GPR normalised by its trailing 250-day level | `data/processed/exploratory_normalised*.csv` |
 | `09_extensions.ipynb` | **exploratory**, specified in Part 2 before computing: E1 panel of the six defence stocks, E2 horizon of 22 days | `data/processed/ext_e1_e2_*.csv` |
 
-**Paper.** `paper/main.pdf` (submitted version), compiled from `paper/main.tex` (English, LaTeX). Tables and every number quoted in the text are generated from the result files by `python code/make_tables.py`, which also copies the figures into `paper/figures/`. `paper/` is self-contained, so it can be uploaded to Overleaf as it is.
+**Paper.** `paper/main.pdf` (submitted version), compiled from `paper/main.tex` (English, LaTeX, SIAM article class `siamart171218.cls` from the SIAM journals template on Overleaf, included in `paper/`). Tables and every number quoted in the text are generated from the result files by `python code/make_tables.py`, which also copies the figures into `paper/figures/`. `paper/` is self-contained, so it can be uploaded to Overleaf as it is.
 
 `code/helpers.py` holds the paths, the ticker list, the sample dates and the functions shared by the notebooks.
 

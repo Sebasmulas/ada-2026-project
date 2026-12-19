@@ -1,35 +1,40 @@
-\documentclass[11pt,a4paper]{article}
+% SIAM article class (siamart171218.cls, from the SIAM journals template on Overleaf)
+\documentclass[onefignum,onetabnum]{siamart171218}
 
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
-\usepackage[margin=2.5cm]{geometry}
-\usepackage{amsmath,amssymb}
+\usepackage{amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
-\usepackage{setspace}
-\usepackage[authoryear,round]{natbib}
-\usepackage[hidelinks]{hyperref}
-\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[numbers,sort&compress]{natbib}
 
 \graphicspath{{figures/}}
 \input{numbers.tex}
 
 \newcommand{\RV}{\mathrm{RV}}
 \newcommand{\GPR}{\mathrm{GPR}}
-\setstretch{1.08}
 
-\title{Does Geopolitical Risk Help Forecast the Volatility\\of European Defence Stocks?\\[2pt]\large Out-of-Sample Evidence from Rolling HAR Models and a Neural Network}
-\author{Sebastiano Mulas\\ HEC Lausanne, Advanced Data Analytics, autumn 2026}
-\date{December 2026}
+\headers{Geopolitical risk and defence-stock volatility}{S. Mulas}
+
+\title{Does Geopolitical Risk Help Forecast the Volatility of European Defence Stocks? Out-of-Sample Evidence from Rolling HAR Models and a Neural Network\thanks{Semester project, Advanced Data Analytics, HEC Lausanne, autumn 2026. Code and data: \url{https://github.com/Sebasmulas/ada-2026-project}.}}
+\author{Sebastiano Mulas\thanks{HEC Lausanne, University of Lausanne.}}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-\noindent
 Does the Geopolitical Risk (GPR) index of Caldara and Iacoviello (2022), split into threats and acts, improve out-of-sample forecasts of the weekly realized variance of six European defence stocks beyond a HAR benchmark, and more so than for the EURO STOXX~50? With a design fixed in writing before any forecast was computed and rolling 1{,}000-day windows over \testStart{} to \testEnd{}, the answer is no. The average QLIKE ratio of the GPR model to the HAR is \mainDefQ{} for the defence stocks and \mainMktQ{} for the market (above one means worse), and no Clark--West test is significant at 5\%. The ratio stays above one in every robustness check, on high-risk days and with a neural network; \mtRaw{} of \mtAll{} tests reject, close to the \mtExp{} expected by chance, and none survives a multiple-testing correction. Diagnostics point to an unstable relationship: the coefficient on threats changes sign around 2022, and the extra loss is concentrated in a few days of extreme volatility.
 \end{abstract}
+
+\begin{keywords}
+volatility forecasting, geopolitical risk, HAR model, out-of-sample evaluation, defence stocks
+\end{keywords}
+
+\begin{AMS}
+62M10, 62P05, 91G70
+\end{AMS}
+
 
 \section{Introduction}
 
@@ -37,21 +42,21 @@ Defence stocks are a natural place to look for the market effects of geopolitica
 
 The test is a forecasting exercise, not an in-sample regression: a HAR benchmark \citep{corsi2009} is compared out of sample with the same model plus the lagged Geopolitical Risk (GPR) index of \citet{caldara2022}. Because a positive result is easy to find by search, every choice was written down before the first out-of-sample forecast was computed (Section~\ref{sec:design}), every result on that list is reported, and anything added later is labelled exploratory.
 
-\paragraph{Findings.} (i) Adding GPR improves the forecasts of none of the seven series. (ii) The same holds on high-risk days, in the robustness checks and with a neural network. (iii) The effect of threats is negative before 2022 and positive afterwards, so a rolling model learns the wrong sign for years. (iv) Most of the additional loss comes from a handful of days of extreme volatility.
+\paragraph{Findings} (i) Adding GPR improves the forecasts of none of the seven series. (ii) The same holds on high-risk days, in the robustness checks and with a neural network. (iii) The effect of threats is negative before 2022 and positive afterwards, so a rolling model learns the wrong sign for years. (iv) Most of the additional loss comes from a handful of days of extreme volatility.
 
 Section~\ref{sec:rq} states the research question and relates it to the literature, Section~\ref{sec:method} describes the method, Section~\ref{sec:data} the data, Section~\ref{sec:impl} the implementation, Section~\ref{sec:results} the results and Section~\ref{sec:concl} concludes. Appendix~\ref{app:tools} declares the tools used.
 
 \section{Research question and relevant literature}\label{sec:rq}
 
-\paragraph{Research question.} Does geopolitical risk, measured by the threats and acts components of the GPR index, help forecast the next-week volatility of European defence stocks beyond past volatility, and more than for the broad market? Three hypotheses follow. H1: adding the lagged GPR to a HAR model lowers the out-of-sample loss for defence stocks. H2: the gain is larger for defence stocks than for the EURO STOXX~50. H3: the gain is concentrated on days of high geopolitical risk.
+\paragraph{Research question} Does geopolitical risk, measured by the threats and acts components of the GPR index, help forecast the next-week volatility of European defence stocks beyond past volatility, and more than for the broad market? Three hypotheses follow. H1: adding the lagged GPR to a HAR model lowers the out-of-sample loss for defence stocks. H2: the gain is larger for defence stocks than for the EURO STOXX~50. H3: the gain is concentrated on days of high geopolitical risk.
 
-\paragraph{Volatility forecasting.} Volatility is persistent and forecastable from its own past. \citet{andersen2003} show that realized variance built from high-frequency returns can be modelled and forecast directly, and the HAR model of \citet{corsi2009} captures its long memory with three averages of past variance; it is hard to beat and is the standard benchmark. When intraday data are not available, range-based estimators \citep{parkinson1980,garman1980,yang2000} are more efficient than squared daily returns.
+\paragraph{Volatility forecasting} Volatility is persistent and forecastable from its own past. \citet{andersen2003} show that realized variance built from high-frequency returns can be modelled and forecast directly, and the HAR model of \citet{corsi2009} captures its long memory with three averages of past variance; it is hard to beat and is the standard benchmark. When intraday data are not available, range-based estimators \citep{parkinson1980,garman1980,yang2000} are more efficient than squared daily returns.
 
-\paragraph{Economic predictors of volatility.} A large literature asks whether variables beyond past volatility help. \citet{engle2013} link the slow-moving component of stock market volatility to macroeconomic fundamentals. \citet{paye2012} finds that macroeconomic and financial variables improve volatility forecasts in sample, but that out-of-sample gains are small and rarely significant. The same gap between in-sample fit and out-of-sample performance is documented for the equity premium by \citet{welch2008}. This project asks the same question for a news-based predictor.
+\paragraph{Economic predictors of volatility} A large literature asks whether variables beyond past volatility help. \citet{engle2013} link the slow-moving component of stock market volatility to macroeconomic fundamentals. \citet{paye2012} finds that macroeconomic and financial variables improve volatility forecasts in sample, but that out-of-sample gains are small and rarely significant. The same gap between in-sample fit and out-of-sample performance is documented for the equity premium by \citet{welch2008}. This project asks the same question for a news-based predictor.
 
-\paragraph{News-based uncertainty indices.} \citet{baker2016} build an index of economic policy uncertainty from newspaper coverage and relate it to stock price volatility. \citet{caldara2022} apply the same approach to geopolitical tensions: the GPR index counts articles about wars, threats and terrorism, and they separate threats from realised acts. Defence stocks are the most direct test of whether such an index carries forecasting information, because geopolitical risk affects their expected cash flows.
+\paragraph{News-based uncertainty indices} \citet{baker2016} build an index of economic policy uncertainty from newspaper coverage and relate it to stock price volatility. \citet{caldara2022} apply the same approach to geopolitical tensions: the GPR index counts articles about wars, threats and terrorism, and they separate threats from realised acts. Defence stocks are the most direct test of whether such an index carries forecasting information, because geopolitical risk affects their expected cash flows.
 
-\paragraph{Evaluation.} Variance forecasts are compared with a noisy proxy of the true variance; \citet{patton2011} shows that QLIKE and MSE are robust to this noise. Because the GPR model nests the HAR, the test of \citet{clark2007} corrects the bias of the \citet{diebold1995} test for nested models. Testing many specifications inflates false positives \citep{simmons2011}, which motivates the pre-specified design and the corrections of \citet{holm1979} and \citet{benjamini1995}.
+\paragraph{Evaluation} Variance forecasts are compared with a noisy proxy of the true variance; \citet{patton2011} shows that QLIKE and MSE are robust to this noise. Because the GPR model nests the HAR, the test of \citet{clark2007} corrects the bias of the \citet{diebold1995} test for nested models. Testing many specifications inflates false positives \citep{simmons2011}, which motivates the pre-specified design and the corrections of \citet{holm1979} and \citet{benjamini1995}.
 
 \section{Methodology}\label{sec:method}
 
@@ -108,17 +113,17 @@ Because the HAR+GPR model nests the HAR, I use the one-sided test of \citet{clar
 
 The choices above, the definition of high-risk days, the comparison with the EURO STOXX~50, the neural network with hyperparameters chosen on 2017--2019 only, and the robustness checks (target from squared returns; GPR of day $t-1$ only; total GPR; windows of 2{,}000 days and expanding; sub-periods 2020--2021 and 2022--2026; excluding February--March 2022; 95th percentile for high-risk days) were written in the README on 12 November 2026, before any out-of-sample forecast. On the same day, still before any forecast, the target was moved from squared returns to the range-based variance. On 8 December 2026, after the main results and before computing anything else, three extensions were added (Section~\ref{sec:ext}).
 
-\paragraph{Deviations and later additions.} The code computes $\ln$ of one plus the \emph{mean} of the seven GPR values, slightly different from the mean of the logs in the plan. The VSTOXX control was dropped (Section~\ref{sec:data}). The plan does not fix the refit frequency of the network, which is re-estimated every 63 trading days. The extension E3 was not carried out. The diagnostics (Section~\ref{sec:diag}) and the normalised GPR were added after the results and are exploratory.
+\paragraph{Deviations and later additions} The code computes $\ln$ of one plus the \emph{mean} of the seven GPR values, slightly different from the mean of the logs in the plan. The VSTOXX control was dropped (Section~\ref{sec:data}). The plan does not fix the refit frequency of the network, which is re-estimated every 63 trading days. The extension E3 was not carried out. The diagnostics (Section~\ref{sec:diag}) and the normalised GPR were added after the results and are exploratory.
 
 \section{Data set: source and cleaning}\label{sec:data}
 
-\paragraph{Prices.} Daily open, high, low, close and volume of Rheinmetall, Leonardo, BAE Systems, Thales, Saab, Dassault Aviation and the EURO STOXX~50 come from Yahoo Finance through \texttt{yfinance}, adjusted for splits and dividends (Table~\ref{tab:data}). The sample runs from 2 January 2007 to 5 October 2026, the last day with both a complete 5-day target and the GPR. The VSTOXX, planned as a control, was not found on Yahoo Finance, so the check that needed it was dropped.
+\paragraph{Prices} Daily open, high, low, close and volume of Rheinmetall, Leonardo, BAE Systems, Thales, Saab, Dassault Aviation and the EURO STOXX~50 come from Yahoo Finance through \texttt{yfinance}, adjusted for splits and dividends (Table~\ref{tab:data}). The sample runs from 2 January 2007 to 5 October 2026, the last day with both a complete 5-day target and the GPR. The VSTOXX, planned as a control, was not found on Yahoo Finance, so the check that needed it was dropped.
 
-\paragraph{Geopolitical risk.} The daily GPR index of \citet{caldara2022} measures the share of newspaper articles on geopolitical tensions, with two components: \emph{threats} (tensions, risk of war) and \emph{acts} (wars starting, attacks). It is normalised to a 1985--2019 mean of 100 and strongly skewed, so the models use $\ln(1+\cdot)$.
+\paragraph{Geopolitical risk} The daily GPR index of \citet{caldara2022} measures the share of newspaper articles on geopolitical tensions, with two components: \emph{threats} (tensions, risk of war) and \emph{acts} (wars starting, attacks). It is normalised to a 1985--2019 mean of 100 and strongly skewed, so the models use $\ln(1+\cdot)$.
 
-\paragraph{Availability and licences.} The GPR data are freely available on the authors' website, \url{https://www.matteoiacoviello.com/gpr.htm}, and are cited as \citet{caldara2022}; Yahoo Finance data are subject to Yahoo's terms of use (personal, non-commercial use). The raw files are committed in the repository, and notebook~01 downloads a file only if it is missing, so the results do not change when the sources are revised.
+\paragraph{Availability and licences} The GPR data are freely available on the authors' website, \url{https://www.matteoiacoviello.com/gpr.htm}, and are cited as \citet{caldara2022}; Yahoo Finance data are subject to Yahoo's terms of use (personal, non-commercial use). The raw files are committed in the repository, and notebook~01 downloads a file only if it is missing, so the results do not change when the sources are revised.
 
-\paragraph{Cleaning.} Each series keeps its own trading calendar. Rows without a close, exchange holidays (zero volume and a repeated close; for the index, a repeated close) and rows with a missing or inconsistent open, high or low are dropped. A bar is also dropped when its high or low lies more than 25\% beyond both its open and its close. This threshold was fixed before any forecast, after one BAE Systems bar (13 November 2019, a low of 5.68 for a price near 568) was found to multiply that series' average variance by about seven; it removes that bar only. Large returns are checked, not removed. Figure~\ref{fig:overview} shows the GPR components and the volatility of three series.
+\paragraph{Cleaning} Each series keeps its own trading calendar. Rows without a close, exchange holidays (zero volume and a repeated close; for the index, a repeated close) and rows with a missing or inconsistent open, high or low are dropped. A bar is also dropped when its high or low lies more than 25\% beyond both its open and its close. This threshold was fixed before any forecast, after one BAE Systems bar (13 November 2019, a low of 5.68 for a price near 568) was found to multiply that series' average variance by about seven; it removes that bar only. Large returns are checked, not removed. Figure~\ref{fig:overview} shows the GPR components and the volatility of three series.
 
 \begin{table}[t]
 \centering\small
@@ -139,9 +144,9 @@ All code and data are in the public repository \url{https://github.com/Sebasmula
 
 Code used in more than one notebook lives in \texttt{code/helpers.py} and is imported: paths, tickers and design constants (written once, so the design cannot drift between notebooks), the variance estimator, the HAR inputs, the rolling forecast, QLIKE, Newey--West and Clark--West statistics, the neural network and the panel forecast.
 
-\paragraph{Avoiding look-ahead.} The rolling forecast at origin $t$ only uses rows whose target is complete at $t$, i.e.\ rows up to $t-h$; the function records the last training date of every window, and notebook~03 stops with an error if any window ends later. The GPR enters with a one-day lag, the high-risk threshold is computed inside the estimation window, the inputs of the neural network are standardised with the window's own mean and standard deviation, and its hyperparameters are chosen on 2017--2019 only.
+\paragraph{Avoiding look-ahead} The rolling forecast at origin $t$ only uses rows whose target is complete at $t$, i.e.\ rows up to $t-h$; the function records the last training date of every window, and notebook~03 stops with an error if any window ends later. The GPR enters with a one-day lag, the high-risk threshold is computed inside the estimation window, the inputs of the neural network are standardised with the window's own mean and standard deviation, and its hyperparameters are chosen on 2017--2019 only.
 
-\paragraph{Reproducibility and running time.} The raw data are committed and the random seeds of the network are fixed, so a re-run gives the same numbers. Every table and every number quoted in this paper is written by \texttt{code/make\_tables.py} from the result files, and every figure by the notebooks. Each notebook runs in under a minute on a laptop, except notebook~06 (about five minutes on eight cores, parallelised with \texttt{joblib}); no resource beyond a standard laptop or Nuvolos is needed.
+\paragraph{Reproducibility and running time} The raw data are committed and the random seeds of the network are fixed, so a re-run gives the same numbers. Every table and every number quoted in this paper is written by \texttt{code/make\_tables.py} from the result files, and every figure by the notebooks. Each notebook runs in under a minute on a laptop, except notebook~06 (about five minutes on eight cores, parallelised with \texttt{joblib}); no resource beyond a standard laptop or Nuvolos is needed.
 
 \section{Results}\label{sec:results}
 
@@ -152,7 +157,7 @@ Table~\ref{tab:main} and Figure~\ref{fig:ratio} show the main comparison. The QL
 \begin{table}[t]
 \centering\small
 \caption{Main result: HAR+GPR against HAR. Mean losses over the test period, ratio of the two, and the Clark--West test (CW, one-sided, Newey--West variance with four lags). A QLIKE or MSE ratio above one means that the model with GPR forecasts worse.}\label{tab:main}
-\input{tables/main.tex}
+\resizebox{\textwidth}{!}{\input{tables/main.tex}}
 \end{table}
 
 \begin{figure}[t]
@@ -168,8 +173,8 @@ Table~\ref{tab:robust} reports every robustness check of the plan. On the full t
 \begin{table}[t]
 \centering\small
 \caption{Robustness checks. Each row compares the GPR model with its own HAR benchmark (same target and window). Top: QLIKE ratio. Bottom: Clark--West $t$-statistic (a value above 1.645 is significant at 5\%, one-sided).}\label{tab:robust}
-\input{tables/robust_ratio.tex}\\[6pt]
-\input{tables/robust_cw.tex}
+\resizebox{\textwidth}{!}{\input{tables/robust_ratio.tex}}\\[6pt]
+\resizebox{\textwidth}{!}{\input{tables/robust_cw.tex}}
 \end{table}
 
 
@@ -201,28 +206,28 @@ Table~\ref{tab:nn} shows that the network does not beat the linear HAR (A: \nnAD
 
 On 8 December 2026, after the main result and before computing them, I fixed three extensions that could give the GPR a better chance. They are exploratory and every one is reported (Table~\ref{tab:ext}).
 
-\paragraph{E1: panel of the six defence stocks.} Pooling the six stocks (common slopes, stock-specific intercepts, same rolling window) gives an average QLIKE ratio of \extEOneDef{}, and the panel Clark--West test is not significant (\extEOnePt{}, $p=\extEOnePp$). Thales has a Clark--West $p$-value of \extThalesP{} but a QLIKE ratio of \extThalesRatio{}, an example of the two criteria disagreeing.
+\paragraph{E1: panel of the six defence stocks} Pooling the six stocks (common slopes, stock-specific intercepts, same rolling window) gives an average QLIKE ratio of \extEOneDef{}, and the panel Clark--West test is not significant (\extEOnePt{}, $p=\extEOnePp$). Thales has a Clark--West $p$-value of \extThalesP{} but a QLIKE ratio of \extThalesRatio{}, an example of the two criteria disagreeing.
 
-\paragraph{E2: horizon of 22 trading days.} With a monthly target (last training row $t-22$, 21 Newey--West lags) the average defence ratio is \extETwoIDef{} with individual models and \extETwoPDef{} with the panel (panel tests $p=\extETwoIPp$ and $p=\extETwoPp$). Only the EURO STOXX~50 improves (ratio \extMktRatio{}, $p=\extMktP$), the opposite of H2 and one result among many tests: a lead, not a finding.
+\paragraph{E2: horizon of 22 trading days} With a monthly target (last training row $t-22$, 21 Newey--West lags) the average defence ratio is \extETwoIDef{} with individual models and \extETwoPDef{} with the panel (panel tests $p=\extETwoIPp$ and $p=\extETwoPp$). Only the EURO STOXX~50 improves (ratio \extMktRatio{}, $p=\extMktP$), the opposite of H2 and one result among many tests: a lead, not a finding.
 
-\paragraph{Normalised GPR (added later).} Because the GPR level drifts upward after 2022, I replaced it by its deviation from the trailing 250-day mean, raw or standardised. The defence ratio falls from \mainDefQ{} to \nrmDevDef{} and \nrmZDef{}, but stays above one, and no test is significant (\nrmMaxSig{} of 14).
+\paragraph{Normalised GPR (added later)} Because the GPR level drifts upward after 2022, I replaced it by its deviation from the trailing 250-day mean, raw or standardised. The defence ratio falls from \mainDefQ{} to \nrmDevDef{} and \nrmZDef{}, but stays above one, and no test is significant (\nrmMaxSig{} of 14).
 
-\paragraph{E3: conflict events.} A daily ACLED count of conflict events for Ukraine, Russia and neighbouring countries needs a registered account and was not carried out; as the plan requires, it is dropped, not replaced.
+\paragraph{E3: conflict events} A daily ACLED count of conflict events for Ukraine, Russia and neighbouring countries needs a registered account and was not carried out; as the plan requires, it is dropped, not replaced.
 
-\paragraph{Multiple testing.} Over all \mtAll{} one-sided Clark--West tests, \mtRaw{} reject at 5\%, against about \mtExp{} expected by chance. After a Holm correction \citep{holm1979} or a Benjamini--Hochberg correction \citep{benjamini1995} (indicative here, since the tests overlap) no test rejects; the smallest adjusted $p$-values are \mtMinHolm{} and \mtMinBH{}.
+\paragraph{Multiple testing} Over all \mtAll{} one-sided Clark--West tests, \mtRaw{} reject at 5\%, against about \mtExp{} expected by chance. After a Holm correction \citep{holm1979} or a Benjamini--Hochberg correction \citep{benjamini1995} (indicative here, since the tests overlap) no test rejects; the smallest adjusted $p$-values are \mtMinHolm{} and \mtMinBH{}.
 
 
 \begin{table}[t]
 \centering\small
 \caption{Extensions E1 and E2 (exploratory). For each: QLIKE ratio of HAR+GPR over HAR and Clark--West $t$-statistic (one-sided, Newey--West variance with 4 lags for 5 days and 21 lags for 22 days). The EURO STOXX~50 is evaluated with individual models only. The last row gives the average QLIKE ratio of the six defence stocks and the Clark--West statistic of the panel test (average of the six terms).}\label{tab:ext}
-\input{tables/extensions.tex}
+\resizebox{\textwidth}{!}{\input{tables/extensions.tex}}
 \end{table}
 
 \subsection{Why does GPR not help? Diagnostics}\label{sec:diag}
 
 These analyses are descriptive, done after seeing the results, and should be read as hypotheses about the mechanism. In sample, GPR adds at most \rTwoGainMax{} to the $R^2$ (Rheinmetall: \rTwoHarRhein{} to \rTwoGprRhein{}).
 
-\paragraph{The sign of the effect of threats changes.} In an in-sample regression with Newey--West standard errors, the coefficient on threats is negative in every series before 2020 ($t$ between \thrTpreMin{} and \thrTpreMax{}) and positive afterwards (\thrTpostMin{} to \thrTpostMax{}). Figure~\ref{fig:coefs} shows the same with rolling windows: the defence average drifts from about $-0.2$ in 2011--2021 to about $+0.4$ after 2022 and is negative in \thrNegShare{} of the windows. A window estimated just before 2022 learns a negative effect while it is turning positive. The coefficient on acts is close to zero and unstable.
+\paragraph{The sign of the effect of threats changes} In an in-sample regression with Newey--West standard errors, the coefficient on threats is negative in every series before 2020 ($t$ between \thrTpreMin{} and \thrTpreMax{}) and positive afterwards (\thrTpostMin{} to \thrTpostMax{}). Figure~\ref{fig:coefs} shows the same with rolling windows: the defence average drifts from about $-0.2$ in 2011--2021 to about $+0.4$ after 2022 and is negative in \thrNegShare{} of the windows. A window estimated just before 2022 learns a negative effect while it is turning positive. The coefficient on acts is close to zero and unstable.
 
 
 \begin{figure}[t]
@@ -231,16 +236,16 @@ These analyses are descriptive, done after seeing the results, and should be rea
 \caption{Coefficients of threats (left) and acts (right) in the rolling 1{,}000-day window (re-estimated every 21 days, plotted at month ends). Light lines: defence stocks; thick blue line: their average; orange: EURO STOXX~50.}\label{fig:coefs}
 \end{figure}
 
-\paragraph{Extrapolation matters only in part.} Only \aboveMax{} of test days have GPR above the window maximum. For defence stocks, the average QLIKE gain of the GPR model is \extDefHigh{} when GPR is more than two window standard deviations above its mean (\extDefHighDays{} days), against \extDefLow{} below the mean: a small effect.
+\paragraph{Extrapolation matters only in part} Only \aboveMax{} of test days have GPR above the window maximum. For defence stocks, the average QLIKE gain of the GPR model is \extDefHigh{} when GPR is more than two window standard deviations above its mean (\extDefHighDays{} days), against \extDefLow{} below the mean: a small effect.
 
 
-\paragraph{The loss is concentrated in a few days.} Summed over the defence stocks, the QLIKE gain of the GPR model is \concTotalD{}; the worst 5\% of days account for \concWorstD{}, more than the total. The GPR model is better on \shareBetterD{} of days, close to a coin flip. The largest losses fall on 21--24 February 2022 and 27--28 February 2025, when both models under-predict strongly (log error about 4) and the learned negative effect of threats makes the GPR model under-predict more. QLIKE penalises exactly this error, which is why the MSE ratio is close to one while the QLIKE ratio is not.
+\paragraph{The loss is concentrated in a few days} Summed over the defence stocks, the QLIKE gain of the GPR model is \concTotalD{}; the worst 5\% of days account for \concWorstD{}, more than the total. The GPR model is better on \shareBetterD{} of days, close to a coin flip. The largest losses fall on 21--24 February 2022 and 27--28 February 2025, when both models under-predict strongly (log error about 4) and the learned negative effect of threats makes the GPR model under-predict more. QLIKE penalises exactly this error, which is why the MSE ratio is close to one while the QLIKE ratio is not.
 
 \section{Conclusion}\label{sec:concl}
 
 With a design fixed before any out-of-sample forecast, the lagged GPR index does not improve forecasts of the weekly variance of European defence stocks beyond a HAR model, and does no better for them than for the EURO STOXX~50. This holds on high-risk days, across the planned robustness checks, with a neural network and in the exploratory extensions; the few rejections do not survive a multiple-testing correction. The diagnostics suggest why: the effect of threats changes sign around 2022, and the extra loss comes from a few days of extreme volatility on which every model under-predicts. For a forecaster, a news-based geopolitical index adds little to what past volatility already contains; a model estimated before a regime change can be misled by an index whose meaning changes.
 
-\paragraph{Limitations.} The test period contains few independent geopolitical episodes, so the tests have limited power and a null result is not proof that GPR is useless in general. Prices come from Yahoo Finance: one bad tick was removed with a pre-specified rule, but about ten BAE Systems bars in May--July 2026 look suspicious and were kept. The range-based proxy is less precise than intraday realized variance, its weights were not optimised, and the planned VSTOXX control could not be obtained. The GPR is a global index, and country-specific measures were not tested. The network is small and its validation period short. Finally, the diagnostics describe the data and are not formal tests of a structural break. Intraday data, country-specific indices and models with a time-varying effect are the natural next steps.
+\paragraph{Limitations} The test period contains few independent geopolitical episodes, so the tests have limited power and a null result is not proof that GPR is useless in general. Prices come from Yahoo Finance: one bad tick was removed with a pre-specified rule, but about ten BAE Systems bars in May--July 2026 look suspicious and were kept. The range-based proxy is less precise than intraday realized variance, its weights were not optimised, and the planned VSTOXX control could not be obtained. The GPR is a global index, and country-specific measures were not tested. The network is small and its validation period short. Finally, the diagnostics describe the data and are not formal tests of a structural break. Intraday data, country-specific indices and models with a time-varying effect are the natural next steps.
 
 \begin{thebibliography}{99}\setlength{\itemsep}{2pt}
 \bibitem[Andersen et~al.(2003)]{andersen2003} Andersen, T.~G., Bollerslev, T., Diebold, F.~X. and Labys, P. (2003). Modeling and forecasting realized volatility. \emph{Econometrica}, 71(2), 579--625.

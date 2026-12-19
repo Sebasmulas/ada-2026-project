@@ -13,3 +13,6 @@ paper/*.toc
 paper/*.synctex.gz
 paper/*.fls
 paper/*.fdb_latexmk
+paper/*.thm
+paper/*.bbl
+paper/*.blg
