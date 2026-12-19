@@ -36,6 +36,10 @@ All notebooks are in `code/`. Run each one top to bottom (Restart Kernel → Run
 
 **Resources.** No resources beyond Nuvolos or a standard laptop are needed: no GPU, no paid data, no API key. Internet access is needed only if a raw data file is missing.
 
+## AI tools
+
+Claude Code (Anthropic) was used to help write and debug parts of the code and to prepare the submission (paper structure and layout, figure style, README, clean-clone check). The full declaration is in Appendix A of the paper; code written with it is marked in comments where it is a self-contained block (e.g. `paper_style` and `save_figure` in `code/helpers.py`).
+
 ## Data
 
 | Data | Source | Period |

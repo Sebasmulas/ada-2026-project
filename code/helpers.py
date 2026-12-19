@@ -299,6 +299,8 @@ def panel_rolling_forecast(dfs: dict, target: str, cols: list, window: int, star
 
 
 # ---------------------------------------------------------------- figures
+# paper_style and save_figure were written with Claude Code (Anthropic), December 2026,
+# when asked to make the figures vector PDFs that match the font and width of the SIAM paper.
 PAPER_WIDTH = 5.1   # inches: text width of the SIAM article class (370 pt)
 
 
