@@ -296,3 +296,28 @@ def panel_rolling_forecast(dfs: dict, target: str, cols: list, window: int, star
             s2 = float(res @ res / (len(ys) - k - 1))
             rows.append((d, s, my + (X[s][pos] - mx) @ b, s2))
     return pd.DataFrame(rows, columns=["date", "ticker", "fc_log", "sigma2"]).set_index("date")
+
+
+# ---------------------------------------------------------------- figures
+PAPER_WIDTH = 5.1   # inches: text width of the SIAM article class (370 pt)
+
+
+def paper_style():
+    """Matplotlib settings so that figures match the paper: serif font, 8 pt text, thin lines."""
+    import matplotlib.pyplot as plt
+    plt.rcParams.update({
+        "font.family": "serif",
+        "font.serif": ["Latin Modern Roman", "CMU Serif", "Computer Modern Roman", "DejaVu Serif"],
+        "mathtext.fontset": "cm",
+        "font.size": 8, "axes.titlesize": 8, "axes.labelsize": 8,
+        "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 7,
+        "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
+        "xtick.major.size": 3, "ytick.major.size": 3,
+        "lines.linewidth": 0.9,
+    })
+
+
+def save_figure(fig, name: str):
+    """Save a figure as vector PDF (used by the paper) and as PNG (for the README and notebooks)."""
+    fig.savefig(FIGURES / f"{name}.pdf", bbox_inches="tight")
+    fig.savefig(FIGURES / f"{name}.png", dpi=300, bbox_inches="tight")

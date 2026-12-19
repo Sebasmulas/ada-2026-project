@@ -46,7 +46,7 @@ def write(name, body):
 
 
 def tabular(header, rows, spec):
-    lines = [f"\\begin{{tabular}}{{{spec}}}", "\\toprule", header + " \\\\", "\\midrule"]
+    lines = [f"\\begin{{tabular}}{{@{{}}{spec}@{{}}}}", "\\toprule", header + " \\\\", "\\midrule"]
     for r in rows:
         lines.append(r if r == "\\midrule" else r + " \\\\")
     lines += ["\\bottomrule", "\\end{tabular}"]
@@ -77,8 +77,8 @@ write("main.tex", tabular("Series & $n$ & QLIKE HAR & QLIKE GPR & QLIKE ratio & 
 
 # ---------------------------------------------------------------- robustness
 blocks = [("main", "Main specification"), ("robust: GPR day t-1 only", "GPR of day $t-1$ only"),
-          ("robust: total GPR instead of Threats + Acts", "Total GPR instead of Threats and Acts"),
-          ("robust: r² target", "Target from squared returns"), ("robust: window 2,000 days", "Window of 2,000 days"),
+          ("robust: total GPR instead of Threats + Acts", "Total GPR (not split)"),
+          ("robust: r² target", "Target from $r_t^2$"), ("robust: window 2,000 days", "2,000-day window"),
           ("robust: expanding window", "Expanding window")]
 hdr = "Specification & " + " & ".join(SHORT[s] for s in ORDER)
 r1 = [f"{lab} & " + " & ".join(f3(v) for v in get(ev, b, "QLIKE ratio")) for b, lab in blocks]
@@ -102,7 +102,7 @@ for s_ in ORDER:
     rows.append(f"{s_} & " + " & ".join(f"{int(r['n'])} & {f3(r['QLIKE ratio'])} & {f2(r['CW t'])}" for r in (h90, o90, h95)))
     if s_ == DEFENCE[-1]:
         rows.append("\\midrule")
-hdr = ("Series & \\multicolumn{3}{c}{90th pct.: high-risk days} & \\multicolumn{3}{c}{90th pct.: all other days} & \\multicolumn{3}{c}{95th pct.: high-risk days} \\\\\n"
+hdr = ("Series & \\multicolumn{3}{c}{High risk (90th pct.)} & \\multicolumn{3}{c}{Other days (90th pct.)} & \\multicolumn{3}{c}{High risk (95th pct.)} \\\\\n"
        "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\n"
        " & $n$ & Ratio & CW $t$ & $n$ & Ratio & CW $t$ & $n$ & Ratio & CW $t$")
 write("highrisk.tex", tabular(hdr, rows, "lrrrrrrrrr"))
@@ -117,7 +117,9 @@ for s in ORDER:
     rows.append(f"{s} & " + " & ".join(cells))
     if s == DEFENCE[-1]:
         rows.append("\\midrule")
-write("nn.tex", tabular("Series & \\multicolumn{2}{c}{A} & \\multicolumn{2}{c}{B} & \\multicolumn{2}{c}{C}", rows, "lrrrrrr").replace(
+write("nn.tex", tabular("Series & \\multicolumn{2}{c}{A: NN vs.\\ HAR} & \\multicolumn{2}{c}{B: NN+GPR vs.\\ NN} & \\multicolumn{2}{c}{C: NN+GPR vs.\\ HAR} \\\\\n"
+                        "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\n"
+                        " & Ratio & DM $t$ & Ratio & DM $t$ & Ratio & DM $t$", rows, "lrrrrrr").replace(
     "\\midrule\nSeries", "\\midrule\nSeries", 1))
 
 # ---------------------------------------------------------------- in-sample, two periods
@@ -157,8 +159,10 @@ for s_ in ORDER:
         rows.append("\\midrule")
 ov = xo.loc[["E1 panel (h = 5)", "E2 individual models (h = 22)", "E2 panel (h = 22)"]]
 rows.append("\\midrule")
-rows.append("Defence average / panel test & " + " & ".join(f"{f3(ov['defence avg QLIKE ratio'].iloc[i])} & {f2(ov['panel CW t'].iloc[i])}" for i in range(3)))
-write("extensions.tex", tabular("Series & \\multicolumn{2}{c}{E1: panel, 5 days} & \\multicolumn{2}{c}{E2: individual, 22 days} & \\multicolumn{2}{c}{E2: panel, 22 days}", rows, "lrrrrrr"))
+rows.append("Defence avg.\\ / panel & " + " & ".join(f"{f3(ov['defence avg QLIKE ratio'].iloc[i])} & {f2(ov['panel CW t'].iloc[i])}" for i in range(3)))
+write("extensions.tex", tabular("Series & \\multicolumn{2}{c}{E1: panel, $h=5$} & \\multicolumn{2}{c}{E2: individual, $h=22$} & \\multicolumn{2}{c}{E2: panel, $h=22$} \\\\\n"
+                                "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\n"
+                                " & Ratio & CW $t$ & Ratio & CW $t$ & Ratio & CW $t$", rows, "lrrrrrr"))
 
 # ---------------------------------------------------------------- multiple testing and the list of CW statistics above 1.645
 from statsmodels.stats.multitest import multipletests
@@ -308,6 +312,7 @@ print("numbers:", len(N))
 
 # figures used by the paper are copied next to it, so that paper/ can be uploaded to Overleaf on its own
 import shutil
-for fig in sorted((ROOT / "figures").glob("fig0*.png")):
+(ROOT / "paper" / "figures").mkdir(exist_ok=True)
+for fig in sorted((ROOT / "figures").glob("fig0*.pdf")):
     shutil.copy(fig, ROOT / "paper" / "figures" / fig.name)
-print("figures copied:", sorted(p.name for p in (ROOT / "paper" / "figures").glob("*.png")))
+print("figures copied:", sorted(p.name for p in (ROOT / "paper" / "figures").glob("*.pdf")))
