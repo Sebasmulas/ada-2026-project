@@ -28,11 +28,13 @@ All notebooks are in `code/`. Run each one top to bottom (Restart Kernel → Run
 | `08_exploratory_normalised.ipynb` | **exploratory**, added after the results: GPR normalised by its trailing 250-day level | `data/processed/exploratory_normalised*.csv` |
 | `09_extensions.ipynb` | **exploratory**, specified in Part 2 before computing: E1 panel of the six defence stocks, E2 horizon of 22 days | `data/processed/ext_e1_e2_*.csv` |
 
-**Paper.** `paper/main.tex` (English, LaTeX). Tables and every number quoted in the text are generated from the result files by `python code/make_tables.py`, which also copies the figures into `paper/figures/`. `paper/` is self-contained, so it can be uploaded to Overleaf as it is.
+**Paper.** `paper/main.pdf` (submitted version), compiled from `paper/main.tex` (English, LaTeX). Tables and every number quoted in the text are generated from the result files by `python code/make_tables.py`, which also copies the figures into `paper/figures/`. `paper/` is self-contained, so it can be uploaded to Overleaf as it is.
 
 `code/helpers.py` holds the paths, the ticker list, the sample dates and the functions shared by the notebooks.
 
-Running time: under a minute per notebook on a laptop, except notebook 06 (about 5 minutes on 8 cores).
+**Running time.** Under a minute per notebook on a laptop, except notebook 06 (about 5 minutes on 8 cores); about 7 minutes for the whole pipeline. Checked on 19 December 2026 by cloning the repository into an empty folder and running notebooks 01–09 and `make_tables.py` with a fresh kernel: every result file, table and number in the paper came out identical.
+
+**Resources.** No resources beyond Nuvolos or a standard laptop are needed: no GPU, no paid data, no API key. Internet access is needed only if a raw data file is missing.
 
 ## Data
 
@@ -41,6 +43,8 @@ Running time: under a minute per notebook on a laptop, except notebook 06 (about
 | Daily prices of Rheinmetall, Leonardo, BAE Systems, Thales, Saab, Dassault Aviation, EURO STOXX 50 | Yahoo Finance via `yfinance`, adjusted for splits and dividends | 2005 – Oct 2026 |
 | Daily VSTOXX, the implied volatility of the EURO STOXX 50 (planned control) | Not found on Yahoo Finance under `^V2TX` or `V2TX.DE`: the check that needs it is dropped | - |
 | Daily Geopolitical Risk index: total, Acts, Threats | Caldara, D. and Iacoviello, M. (2022), "Measuring Geopolitical Risk", *American Economic Review* 112(4); data at matteoiacoviello.com/gpr.htm | 1985 – Oct 2026 |
+
+**Licences.** The GPR data are freely available on the authors' website (matteoiacoviello.com/gpr.htm); the source to cite is Caldara and Iacoviello (2022). Yahoo Finance data are subject to Yahoo's terms of use (personal, non-commercial use); they are included here only to make the results of this course project reproducible.
 
 The raw files used for the results are committed in `data/raw/`. Notebook 01 downloads a file only if it is missing, so the results do not change when the sources are updated.
 
