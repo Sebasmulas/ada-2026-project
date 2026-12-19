@@ -1,5 +1,5 @@
 % SIAM article class (siamart171218.cls, from the SIAM journals template on Overleaf)
-\documentclass[final,onefignum,onetabnum]{siamart171218}
+\documentclass[final,a4paper,onefignum,onetabnum]{siamart171218}
 
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -7,12 +7,16 @@
 \usepackage{amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
-\usepackage[numbers,sort&compress]{natbib}
+\usepackage[authoryear,round]{natbib}
 
-% centre the text block on the page (the class default leaves a wide outer margin)
+% A4 page with a wider, centred text block (the class default is US letter with a wide outer margin)
+\setlength{\textwidth}{14cm}
+\setlength{\textheight}{23cm}
 \setlength{\oddsidemargin}{\dimexpr(\paperwidth-\textwidth)/2-1in\relax}
 \setlength{\evensidemargin}{\oddsidemargin}
+\setlength{\topmargin}{\dimexpr(\paperheight-\textheight)/2-1in-\headheight-\headsep\relax}
 
+\setlength{\emergencystretch}{2em}
 \graphicspath{{figures/}}
 \input{numbers.tex}
 
