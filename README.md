@@ -30,6 +30,8 @@ All notebooks are in `code/`. Run each one top to bottom (Restart Kernel → Run
 
 **Paper.** `paper/main.pdf` (submitted version), compiled from `paper/main.tex` (English, LaTeX, SIAM article class `siamart171218.cls` from the SIAM journals template on Overleaf, included in `paper/`). Tables and every number quoted in the text are generated from the result files by `python code/make_tables.py`, which also copies the figures into `paper/figures/`. `paper/` is self-contained, so it can be uploaded to Overleaf as it is.
 
+**Recording.** `recording.mp4` (about 15 minutes, H.264): presentation of the project and a short walk-through of the repository.
+
 `code/helpers.py` holds the paths, the ticker list, the sample dates and the functions shared by the notebooks.
 
 **Running time.** Under a minute per notebook on a laptop, except notebook 06 (about 5 minutes on 8 cores); about 7 minutes for the whole pipeline. Checked on 19 December 2026 by cloning the repository into an empty folder and running notebooks 01–09 and `make_tables.py` with a fresh kernel: every result file, table and number in the paper came out identical.
